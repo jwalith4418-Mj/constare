@@ -390,7 +390,6 @@ The exit codes make constare usable as a CI step. No secrets are needed. Only th
 | `--uncontained` | Allow cases with `effects` to run on this machine when the namespace is not available. |
 | `--no-cache` | Skip a cached self-check result and run the self-check probes. |
 
-
 ## Agent adapter status
 
 The accepted `--agent` names do not all use the same replay method yet.
