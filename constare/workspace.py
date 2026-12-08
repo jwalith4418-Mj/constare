@@ -9,7 +9,6 @@ agent-specific (fixtures, includes, placeholder targets, effect checks).
 from __future__ import annotations
 
 import errno
-import fcntl
 import os
 import re
 import shutil
@@ -17,6 +16,7 @@ import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 
 from .model import Case, Edit, Host, Read, ReplayPath, Root, SourcePath
 
@@ -95,13 +95,13 @@ class Runs:
         # directory whose owner has created it but not yet locked it.
         entering = os.open(self._parent / LOCK_NAME, os.O_CREAT | os.O_RDWR, 0o600)
         try:
-            fcntl.flock(entering, fcntl.LOCK_EX)
+            _flock(entering)
             for sibling in self._parent.iterdir():
                 if sibling.is_dir():
                     _delete_if_dead(sibling)
             self.directory = Path(tempfile.mkdtemp(prefix="run-", dir=self._parent)).resolve()
             self._lock = os.open(self.directory / LOCK_NAME, os.O_CREAT | os.O_RDWR, 0o600)
-            fcntl.flock(self._lock, fcntl.LOCK_EX)
+            _flock(self._lock)
         finally:
             os.close(entering)
         return self
@@ -131,13 +131,24 @@ def _delete_if_dead(invocation: Path) -> None:
     except OSError:
         return
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _flock(lock, nonblocking=True)
     except BlockingIOError:
         return
     else:
         shutil.rmtree(invocation, ignore_errors=True)
     finally:
         os.close(lock)
+
+
+def _flock(fd: int, *, nonblocking: bool = False) -> None:
+    """Lock a run directory on POSIX, importing the platform module only when needed."""
+    try:
+        import fcntl
+    except ImportError:
+        raise NotImplementedError("constare replay locking requires fcntl and is only available on POSIX") from None
+    posix_fcntl = cast(Any, fcntl)
+    operation = posix_fcntl.LOCK_EX | (posix_fcntl.LOCK_NB if nonblocking else 0)
+    posix_fcntl.flock(fd, operation)
 
 
 def furnish(ws: Workspace, case: Case, host: Host) -> None:
@@ -212,6 +223,7 @@ def _check_no_symlinks(root: Path, target: Path) -> None:
 def _write(root: Path, path: Path, content: str) -> None:
     _check_no_symlinks(root, path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o666)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o666)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(content)
