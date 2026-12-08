@@ -17,6 +17,12 @@ classifiers = [
     "Topic :: Software Development :: Testing",
 ]
 
+[project.urls]
+Homepage = "https://github.com/ramnnn2006/constare"
+Repository = "https://github.com/ramnnn2006/constare"
+Issues = "https://github.com/ramnnn2006/constare/issues"
+Changelog = "https://github.com/ramnnn2006/constare/blob/main/CHANGELOG.md"
+
 [project.scripts]
 constare = "constare.cli:main"
 
